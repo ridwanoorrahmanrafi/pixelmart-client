@@ -78,6 +78,10 @@ export function AppProviders({ children }: { children: ReactNode }) {
   const [isBlocked, setIsBlocked] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const manualAuthInFlightRef = useRef(false);
+  const inFlightSyncRef = useRef<{
+    key: string;
+    promise: Promise<{ user: UserProfile | null; error: unknown }>;
+  } | null>(null);
 
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [compareItems, setCompareItems] = useState<Product[]>([]);
@@ -126,25 +130,41 @@ export function AppProviders({ children }: { children: ReactNode }) {
       profileHints?: { name?: string; image?: string },
       options?: RefreshUserOptions
     ): Promise<UserProfile | null> => {
-      try {
-        setAuthError(null);
-        const res = await apiFetch<UserProfile>("/api/users/sync", {
-          method: "POST",
-          auth: !overrideToken,
-          bearerToken: overrideToken,
-          body: profileHints || {},
+      const syncKey = overrideToken ? `tok:${overrideToken.slice(-24)}` : "session";
+      let outcome: { user: UserProfile | null; error: unknown };
+
+      if (inFlightSyncRef.current?.key === syncKey) {
+        outcome = await inFlightSyncRef.current.promise;
+      } else {
+        const promise = (async () => {
+          try {
+            setAuthError(null);
+            const res = await apiFetch<UserProfile>("/api/users/sync", {
+              method: "POST",
+              auth: !overrideToken,
+              bearerToken: overrideToken,
+              body: profileHints || {},
+            });
+            setUser(res.data);
+            setIsBlocked(false);
+            return { user: res.data, error: null };
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : "Authentication verification failed.";
+            setIsBlocked(err instanceof ApiError && err.code === "ACCOUNT_BLOCKED");
+            setUser(null);
+            setAuthError(msg);
+            return { user: null, error: err };
+          }
+        })().finally(() => {
+          if (inFlightSyncRef.current?.key === syncKey) inFlightSyncRef.current = null;
         });
-        setUser(res.data);
-        setIsBlocked(false);
-        return res.data;
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "Authentication verification failed.";
-        setIsBlocked(err instanceof ApiError && err.code === "ACCOUNT_BLOCKED");
-        setUser(null);
-        setAuthError(msg);
-        if (options?.throwOnError) throw err;
-        return null;
+
+        inFlightSyncRef.current = { key: syncKey, promise };
+        outcome = await promise;
       }
+
+      if (outcome.error && options?.throwOnError) throw outcome.error;
+      return outcome.user;
     },
     []
   );
