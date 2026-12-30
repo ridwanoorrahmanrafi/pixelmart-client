@@ -4,8 +4,8 @@ Next.js App Router frontend for **PixelMart**, featuring a fresh **Swiss Atelier
 
 ## Live URLs
 
-- **Live Site:** https://pixelmart-client-inky.vercel.app
-- **Backend API:** https://pixelmart-server-pearl.vercel.app
+- **Live Site:** https://pixelmart-client-neon.vercel.app
+- **Backend API:** https://pixelmart-server-two.vercel.app
 
 ## Key Features
 
